@@ -86,11 +86,25 @@ function cleanupOldJobs_() {
 
 function getConfigurationStatus_() {
   var apiKey = String(PropertiesService.getScriptProperties().getProperty("OPENAI_API_KEY") || "").trim();
-  var formatValid = /^sk-[A-Za-z0-9_-]{20,}$/.test(apiKey) && apiKey !== "OPENAI_API_KEY";
+  if (!apiKey || apiKey === "OPENAI_API_KEY") {
+    return { ok: true, openAiKeyConfigured: Boolean(apiKey), openAiKeyValid: false };
+  }
+  var cache = CacheService.getScriptCache();
+  var cached = cache.get("openai_key_valid");
+  if (cached) {
+    return { ok: true, openAiKeyConfigured: true, openAiKeyValid: cached === "true" };
+  }
+  var response = UrlFetchApp.fetch("https://api.openai.com/v1/models", {
+    method: "get",
+    headers: { Authorization: "Bearer " + apiKey },
+    muteHttpExceptions: true
+  });
+  var valid = response.getResponseCode() >= 200 && response.getResponseCode() < 300;
+  cache.put("openai_key_valid", String(valid), 300);
   return {
     ok: true,
-    openAiKeyConfigured: Boolean(apiKey),
-    openAiKeyValid: formatValid
+    openAiKeyConfigured: true,
+    openAiKeyValid: valid
   };
 }
 

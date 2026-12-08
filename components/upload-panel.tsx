@@ -1,15 +1,9 @@
 "use client";
 
 import { ChangeEvent, DragEvent, useRef, useState } from "react";
+import { processEventFiles, type ProcessResult } from "@/lib/client-api";
 
-export type ProcessResult = {
-  ok: true;
-  sheetId: number;
-  tabName: string;
-  spreadsheetUrl: string;
-  studentCount: number;
-  groupCount: number;
-};
+export type { ProcessResult } from "@/lib/client-api";
 
 const ACCEPTED = ".pdf,.png,.jpg,.jpeg,.webp,.hwpx,.xlsx";
 
@@ -60,14 +54,8 @@ export function UploadPanel({ onCreated }: { onCreated?: (result: ProcessResult)
     setMessage("문서에서 행사 정보와 학생 명단을 찾고 있습니다.");
     setResult(null);
 
-    const form = new FormData();
-    files.forEach((file) => form.append("files", file));
-
     try {
-      const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8080";
-      const response = await fetch(`${apiBase}/api/process`, { method: "POST", body: form });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error || "처리 중 오류가 발생했습니다.");
+      const body = await processEventFiles(files);
       setResult(body);
       setStatus("success");
       setMessage("행사 탭을 만들고 명단 기록을 마쳤습니다.");

@@ -2,31 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { UploadPanel, type ProcessResult } from "./upload-panel";
-
-type ProgramSummary = {
-  sheetId: number;
-  tabName: string;
-};
-
-type ProgramDetail = {
-  sheetId: number;
-  tabName: string;
-  eventName: string;
-  eventStart: string;
-  eventEnd: string;
-  location: string;
-  department: string;
-  contacts: string;
-  purpose: string;
-  documentNumber: string;
-  notes: string;
-  groups: Array<{
-    heading: string;
-    students: Array<{ classNumber: string; name: string }>;
-  }>;
-};
-
-const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8080";
+import { getProgram, listPrograms, type ProgramDetail, type ProgramSummary } from "@/lib/client-api";
 
 export function ProgramWorkspace() {
   const [programs, setPrograms] = useState<ProgramSummary[]>([]);
@@ -39,10 +15,7 @@ export function ProgramWorkspace() {
   const loadPrograms = useCallback(async () => {
     setLoadingList(true);
     try {
-      const response = await fetch(`${apiBase}/api/programs`, { cache: "no-store" });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error || "프로그램 목록을 불러오지 못했습니다.");
-      setPrograms(body.programs);
+      setPrograms(await listPrograms());
       setListError("");
     } catch (error) {
       setListError(error instanceof Error ? error.message : "프로그램 목록을 불러오지 못했습니다.");
@@ -55,10 +28,7 @@ export function ProgramWorkspace() {
     setSelectedId(sheetId);
     setLoadingDetail(true);
     try {
-      const response = await fetch(`${apiBase}/api/programs/${sheetId}`, { cache: "no-store" });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error || "프로그램 정보를 불러오지 못했습니다.");
-      setDetail(body);
+      setDetail(await getProgram(sheetId));
     } catch {
       setDetail(null);
     } finally {

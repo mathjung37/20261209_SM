@@ -1,11 +1,18 @@
 "use client";
 
-import { ChangeEvent, DragEvent, useRef, useState } from "react";
-import { processEventFiles, type ProcessResult } from "@/lib/client-api";
+import { ChangeEvent, DragEvent, useEffect, useRef, useState } from "react";
+import {
+  processEventFiles,
+  resumeEventProcessing,
+  supportsJobResume,
+  type ProcessProgress,
+  type ProcessResult,
+} from "@/lib/client-api";
+import { ACCEPTED_FILE_TYPES, validateSelectedFiles } from "@/lib/upload-validation";
 
 export type { ProcessResult } from "@/lib/client-api";
 
-const ACCEPTED = ".pdf,.png,.jpg,.jpeg,.webp,.hwpx,.xlsx";
+const ACTIVE_REQUEST_KEY = "school-event-active-request-id";
 
 function formatBytes(size: number) {
   if (size < 1024 * 1024) return `${Math.ceil(size / 1024)} KB`;
@@ -19,17 +26,60 @@ export function UploadPanel({ onCreated }: { onCreated?: (result: ProcessResult)
   const [status, setStatus] = useState<"idle" | "working" | "success" | "error">("idle");
   const [message, setMessage] = useState("");
   const [result, setResult] = useState<ProcessResult | null>(null);
+  const [requestId, setRequestId] = useState("");
+  const recoveringRef = useRef(false);
+
+  useEffect(() => {
+    if (!supportsJobResume || recoveringRef.current) return;
+    const savedRequestId = window.localStorage.getItem(ACTIVE_REQUEST_KEY);
+    if (!savedRequestId) return;
+    recoveringRef.current = true;
+    setRequestId(savedRequestId);
+    setStatus("working");
+    setMessage("이전에 접수한 작업의 진행 상황을 확인하고 있습니다.");
+    resumeEventProcessing(savedRequestId, updateProgress)
+      .then((body) => {
+        window.localStorage.removeItem(ACTIVE_REQUEST_KEY);
+        setResult(body);
+        setStatus("success");
+        setMessage("행사 탭을 만들고 명단 기록을 마쳤습니다.");
+        onCreated?.(body);
+      })
+      .catch((error) => {
+        window.localStorage.removeItem(ACTIVE_REQUEST_KEY);
+        setStatus("error");
+        setMessage(error instanceof Error ? error.message : "이전 작업의 진행 상황을 확인하지 못했습니다.");
+      })
+      .finally(() => {
+        recoveringRef.current = false;
+      });
+  }, [onCreated]);
+
+  function updateProgress(progress: ProcessProgress) {
+    if (progress.requestId) {
+      setRequestId(progress.requestId);
+      window.localStorage.setItem(ACTIVE_REQUEST_KEY, progress.requestId);
+    }
+    setMessage(progress.message);
+  }
 
   function addFiles(incoming: FileList | File[]) {
     const next = Array.from(incoming);
-    setFiles((current) => {
-      const keyed = new Map(current.map((file) => [`${file.name}:${file.size}`, file]));
-      next.forEach((file) => keyed.set(`${file.name}:${file.size}`, file));
-      return Array.from(keyed.values()).slice(0, 10);
-    });
+    const keyed = new Map(files.map((file) => [`${file.name}:${file.size}`, file]));
+    next.forEach((file) => keyed.set(`${file.name}:${file.size}`, file));
+    const combined = Array.from(keyed.values());
+    const validationError = validateSelectedFiles(combined);
+    if (validationError) {
+      setStatus("error");
+      setMessage(validationError);
+      setResult(null);
+      return;
+    }
+    setFiles(combined);
     setStatus("idle");
     setMessage("");
     setResult(null);
+    setRequestId("");
   }
 
   function onFileChange(event: ChangeEvent<HTMLInputElement>) {
@@ -55,12 +105,14 @@ export function UploadPanel({ onCreated }: { onCreated?: (result: ProcessResult)
     setResult(null);
 
     try {
-      const body = await processEventFiles(files);
+      const body = await processEventFiles(files, updateProgress);
+      window.localStorage.removeItem(ACTIVE_REQUEST_KEY);
       setResult(body);
       setStatus("success");
       setMessage("행사 탭을 만들고 명단 기록을 마쳤습니다.");
       onCreated?.(body);
     } catch (error) {
+      window.localStorage.removeItem(ACTIVE_REQUEST_KEY);
       setStatus("error");
       setMessage(error instanceof Error ? error.message : "처리 중 오류가 발생했습니다.");
     }
@@ -96,7 +148,7 @@ export function UploadPanel({ onCreated }: { onCreated?: (result: ProcessResult)
           ref={inputRef}
           className="visually-hidden"
           type="file"
-          accept={ACCEPTED}
+          accept={ACCEPTED_FILE_TYPES}
           multiple
           onChange={onFileChange}
         />
@@ -106,7 +158,7 @@ export function UploadPanel({ onCreated }: { onCreated?: (result: ProcessResult)
           <span />
         </div>
         <p className="drop-title">파일을 끌어 놓거나 눌러서 선택</p>
-        <p className="drop-help">한 행사에 관련된 파일을 최대 10개까지 올릴 수 있습니다.</p>
+        <p className="drop-help">PDF, 이미지, HWPX, DOCX, XLSX · 최대 10개</p>
       </div>
 
       {files.length > 0 && (
@@ -155,6 +207,7 @@ export function UploadPanel({ onCreated }: { onCreated?: (result: ProcessResult)
           </div>
           <div>
             <strong>{message}</strong>
+            {requestId && <p>접수번호: {requestId}</p>}
             {result && (
               <p>
                 {result.tabName} · 명단 구역 {result.groupCount}개 · 학생 {result.studentCount}명

@@ -40,10 +40,10 @@ export function ProgramWorkspace() {
     void loadPrograms();
   }, [loadPrograms]);
 
-  async function onCreated(result: ProcessResult) {
+  const onCreated = useCallback(async (result: ProcessResult) => {
     await loadPrograms();
     await selectProgram(result.sheetId);
-  }
+  }, [loadPrograms, selectProgram]);
 
   return (
     <>

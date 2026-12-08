@@ -1,6 +1,6 @@
 import JSZip from "jszip";
 
-export const ALLOWED_EXTENSIONS = new Set(["pdf", "png", "jpg", "jpeg", "webp", "hwpx", "xlsx"]);
+export const ALLOWED_EXTENSIONS = new Set(["pdf", "png", "jpg", "jpeg", "webp", "hwpx", "docx", "xlsx"]);
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
 export const MAX_TOTAL_BYTES = 60 * 1024 * 1024;
 export const MAX_FILES = 10;
@@ -84,6 +84,7 @@ export function mimeFor(name: string, fallback = "application/octet-stream") {
     jpg: "image/jpeg",
     jpeg: "image/jpeg",
     webp: "image/webp",
+    docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   };
   return map[ext] || fallback;

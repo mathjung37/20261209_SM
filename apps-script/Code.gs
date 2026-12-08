@@ -3,7 +3,7 @@ var OPENAI_MODEL = "gpt-6.2-sol";
 var MAX_FILES = 10;
 var MAX_FILE_BYTES = 12 * 1024 * 1024;
 var MAX_TOTAL_BYTES = 20 * 1024 * 1024;
-var ALLOWED_EXTENSIONS = ["pdf", "png", "jpg", "jpeg", "webp", "hwpx", "xlsx"];
+var ALLOWED_EXTENSIONS = ["pdf", "png", "jpg", "jpeg", "webp", "hwpx", "docx", "xlsx"];
 
 function doGet(e) {
   try {
@@ -11,6 +11,7 @@ function doGet(e) {
     var result;
     if (action === "list") result = { ok: true, programs: listPrograms_() };
     else if (action === "detail") result = Object.assign({ ok: true }, getProgramDetail_(Number(e.parameter.sheetId)));
+    else if (action === "start") result = startJob_();
     else if (action === "status") result = getJobStatus_(String(e.parameter.requestId || ""));
     else result = { ok: true, service: "school-event-sheet-apps-script" };
     return output_(result, e && e.parameter && e.parameter.callback);
@@ -26,7 +27,7 @@ function doPost(e) {
     var payload = JSON.parse(raw);
     requestId = String(payload.requestId || "");
     if (!requestId) throw new Error("요청 번호가 없습니다.");
-    setJobStatus_(requestId, { ok: true, status: "working" });
+    setJobStatus_(requestId, { ok: true, status: "working", message: "문서에서 행사 정보와 학생 명단을 찾고 있습니다.", startedAt: Date.now() });
     var files = validateFiles_(payload.files || []);
     var event = analyzeFiles_(files);
     var result = createEventSheet_(event);
@@ -49,13 +50,52 @@ function output_(value, callback) {
 }
 
 function setJobStatus_(requestId, value) {
+  var previousRaw = PropertiesService.getScriptProperties().getProperty("job_" + requestId);
+  var previous = previousRaw ? JSON.parse(previousRaw) : {};
+  value.createdAt = value.createdAt || previous.createdAt || Date.now();
+  value.updatedAt = Date.now();
   PropertiesService.getScriptProperties().setProperty("job_" + requestId, JSON.stringify(value));
+}
+
+function startJob_() {
+  cleanupOldJobs_();
+  var requestId = Utilities.getUuid();
+  setJobStatus_(requestId, {
+    ok: true,
+    status: "accepted",
+    message: "접수번호가 발급되었습니다. 파일 전송을 기다리고 있습니다."
+  });
+  return { ok: true, requestId: requestId };
+}
+
+function cleanupOldJobs_() {
+  var properties = PropertiesService.getScriptProperties();
+  var all = properties.getProperties();
+  var cutoff = Date.now() - 24 * 60 * 60 * 1000;
+  Object.keys(all).forEach(function(key) {
+    if (key.indexOf("job_") !== 0) return;
+    try {
+      var job = JSON.parse(all[key]);
+      if (Number(job.updatedAt || job.createdAt || 0) < cutoff) properties.deleteProperty(key);
+    } catch (error) {
+      properties.deleteProperty(key);
+    }
+  });
 }
 
 function getJobStatus_(requestId) {
   if (!requestId) return { ok: false, status: "error", error: "요청 번호가 없습니다." };
   var value = PropertiesService.getScriptProperties().getProperty("job_" + requestId);
-  return value ? JSON.parse(value) : { ok: true, status: "pending" };
+  if (!value) return { ok: false, status: "error", error: "해당 접수번호를 찾지 못했습니다. 파일을 다시 올려 주세요." };
+  var job = JSON.parse(value);
+  var elapsed = Date.now() - Number(job.updatedAt || job.createdAt || Date.now());
+  if (job.status === "accepted" && elapsed > 2 * 60 * 1000) {
+    return { ok: false, status: "error", error: "접수 후 2분 안에 파일 전송이 완료되지 않았습니다. 인터넷 연결을 확인하고 다시 올려 주세요." };
+  }
+  if (job.status === "working" && elapsed > 7 * 60 * 1000) {
+    return { ok: false, status: "error", error: "문서 분석이 7분을 초과하여 중단된 것으로 판단됩니다. 등록된 프로그램 목록을 확인한 뒤 결과가 없으면 다시 올려 주세요." };
+  }
+  return job;
 }
 
 function validateFiles_(files) {
@@ -342,7 +382,7 @@ function xmlToText_(xml) {
 function fileExtension_(name) { return String(name || "").split(".").pop().toLowerCase(); }
 
 function mimeFor_(name, fallback) {
-  var map = { pdf:"application/pdf", png:"image/png", jpg:"image/jpeg", jpeg:"image/jpeg", webp:"image/webp", xlsx:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" };
+  var map = { pdf:"application/pdf", png:"image/png", jpg:"image/jpeg", jpeg:"image/jpeg", webp:"image/webp", docx:"application/vnd.openxmlformats-officedocument.wordprocessingml.document", xlsx:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" };
   return map[fileExtension_(name)] || fallback || "application/octet-stream";
 }
 

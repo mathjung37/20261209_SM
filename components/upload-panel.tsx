@@ -1,0 +1,185 @@
+"use client";
+
+import { ChangeEvent, DragEvent, useRef, useState } from "react";
+
+export type ProcessResult = {
+  ok: true;
+  sheetId: number;
+  tabName: string;
+  spreadsheetUrl: string;
+  studentCount: number;
+  groupCount: number;
+};
+
+const ACCEPTED = ".pdf,.png,.jpg,.jpeg,.webp,.hwpx,.xlsx";
+
+function formatBytes(size: number) {
+  if (size < 1024 * 1024) return `${Math.ceil(size / 1024)} KB`;
+  return `${(size / 1024 / 1024).toFixed(1)} MB`;
+}
+
+export function UploadPanel({ onCreated }: { onCreated?: (result: ProcessResult) => void }) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [files, setFiles] = useState<File[]>([]);
+  const [dragging, setDragging] = useState(false);
+  const [status, setStatus] = useState<"idle" | "working" | "success" | "error">("idle");
+  const [message, setMessage] = useState("");
+  const [result, setResult] = useState<ProcessResult | null>(null);
+
+  function addFiles(incoming: FileList | File[]) {
+    const next = Array.from(incoming);
+    setFiles((current) => {
+      const keyed = new Map(current.map((file) => [`${file.name}:${file.size}`, file]));
+      next.forEach((file) => keyed.set(`${file.name}:${file.size}`, file));
+      return Array.from(keyed.values()).slice(0, 10);
+    });
+    setStatus("idle");
+    setMessage("");
+    setResult(null);
+  }
+
+  function onFileChange(event: ChangeEvent<HTMLInputElement>) {
+    if (event.target.files) addFiles(event.target.files);
+    event.target.value = "";
+  }
+
+  function onDrop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    setDragging(false);
+    addFiles(event.dataTransfer.files);
+  }
+
+  function removeFile(index: number) {
+    setFiles((current) => current.filter((_, fileIndex) => fileIndex !== index));
+  }
+
+  async function processFiles() {
+    if (!files.length) return;
+
+    setStatus("working");
+    setMessage("문서에서 행사 정보와 학생 명단을 찾고 있습니다.");
+    setResult(null);
+
+    const form = new FormData();
+    files.forEach((file) => form.append("files", file));
+
+    try {
+      const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8080";
+      const response = await fetch(`${apiBase}/api/process`, { method: "POST", body: form });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || "처리 중 오류가 발생했습니다.");
+      setResult(body);
+      setStatus("success");
+      setMessage("행사 탭을 만들고 명단 기록을 마쳤습니다.");
+      onCreated?.(body);
+    } catch (error) {
+      setStatus("error");
+      setMessage(error instanceof Error ? error.message : "처리 중 오류가 발생했습니다.");
+    }
+  }
+
+  return (
+    <section className="workspace" aria-labelledby="upload-title">
+      <div className="section-heading">
+        <div>
+          <h2 id="upload-title">행사자료 올리기</h2>
+          <p>공문과 관련 명단을 구분하지 말고 모두 함께 선택하세요.</p>
+        </div>
+        <span className="mode-label">자동 분류</span>
+      </div>
+
+      <div
+        className={`drop-zone ${dragging ? "is-dragging" : ""}`}
+        onDragEnter={(event) => {
+          event.preventDefault();
+          setDragging(true);
+        }}
+        onDragOver={(event) => event.preventDefault()}
+        onDragLeave={() => setDragging(false)}
+        onDrop={onDrop}
+        onClick={() => inputRef.current?.click()}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") inputRef.current?.click();
+        }}
+      >
+        <input
+          ref={inputRef}
+          className="visually-hidden"
+          type="file"
+          accept={ACCEPTED}
+          multiple
+          onChange={onFileChange}
+        />
+        <div className="document-icon" aria-hidden="true">
+          <span />
+          <span />
+          <span />
+        </div>
+        <p className="drop-title">파일을 끌어 놓거나 눌러서 선택</p>
+        <p className="drop-help">한 행사에 관련된 파일을 최대 10개까지 올릴 수 있습니다.</p>
+      </div>
+
+      {files.length > 0 && (
+        <div className="file-section">
+          <div className="file-summary">
+            <strong>선택한 파일 {files.length}개</strong>
+            <button type="button" onClick={() => setFiles([])}>
+              모두 지우기
+            </button>
+          </div>
+          <ul className="file-list">
+            {files.map((file, index) => (
+              <li key={`${file.name}:${file.size}`}>
+                <div>
+                  <span className="file-name">{file.name}</span>
+                  <span className="file-size">{formatBytes(file.size)}</span>
+                </div>
+                <button type="button" onClick={() => removeFile(index)} aria-label={`${file.name} 삭제`}>
+                  삭제
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <div className="action-row">
+        <div className="action-note">
+          <strong>확인 화면 없이 바로 기록됩니다.</strong>
+          <span>분석이 끝나면 새 행사 탭의 링크가 표시됩니다.</span>
+        </div>
+        <button
+          className="primary-action"
+          type="button"
+          disabled={!files.length || status === "working"}
+          onClick={processFiles}
+        >
+          {status === "working" ? "자료 정리 중" : "Google Sheets에 기록"}
+        </button>
+      </div>
+
+      {status !== "idle" && (
+        <div className={`status-panel status-${status}`} role="status">
+          <div className="status-symbol" aria-hidden="true">
+            {status === "working" ? <span className="spinner" /> : status === "success" ? "✓" : "!"}
+          </div>
+          <div>
+            <strong>{message}</strong>
+            {result && (
+              <p>
+                {result.tabName} · 명단 구역 {result.groupCount}개 · 학생 {result.studentCount}명
+              </p>
+            )}
+          </div>
+          {result && (
+            <a href={result.spreadsheetUrl} target="_blank" rel="noreferrer">
+              생성된 탭 열기
+            </a>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

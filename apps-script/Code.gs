@@ -11,6 +11,7 @@ function doGet(e) {
     var result;
     if (action === "list") result = { ok: true, programs: listPrograms_() };
     else if (action === "detail") result = Object.assign({ ok: true }, getProgramDetail_(Number(e.parameter.sheetId)));
+    else if (action === "config") result = getConfigurationStatus_();
     else if (action === "start") result = startJob_();
     else if (action === "status") result = getJobStatus_(String(e.parameter.requestId || ""));
     else result = { ok: true, service: "school-event-sheet-apps-script" };
@@ -81,6 +82,16 @@ function cleanupOldJobs_() {
       properties.deleteProperty(key);
     }
   });
+}
+
+function getConfigurationStatus_() {
+  var apiKey = String(PropertiesService.getScriptProperties().getProperty("OPENAI_API_KEY") || "").trim();
+  var formatValid = /^sk-[A-Za-z0-9_-]{20,}$/.test(apiKey) && apiKey !== "OPENAI_API_KEY";
+  return {
+    ok: true,
+    openAiKeyConfigured: Boolean(apiKey),
+    openAiKeyValid: formatValid
+  };
 }
 
 function getJobStatus_(requestId) {
@@ -169,7 +180,9 @@ function analyzeFiles_(files) {
   });
   var code = response.getResponseCode();
   var body = response.getContentText();
-  if (code < 200 || code >= 300) throw new Error("OpenAI 분석 실패 (" + code + "): " + body.slice(0, 500));
+  if (code === 401) throw new Error("OpenAI API 키 인증에 실패했습니다(401). Apps Script의 OPENAI_API_KEY에 실제 새 키가 저장됐는지 확인해 주세요.");
+  if (code === 429) throw new Error("OpenAI API 사용 한도 또는 결제 한도를 확인해 주세요(429).");
+  if (code < 200 || code >= 300) throw new Error("OpenAI 분석 요청에 실패했습니다 (HTTP " + code + "). 잠시 뒤 다시 시도해 주세요.");
   var json = JSON.parse(body);
   var outputText = json.output_text || extractOutputText_(json.output || []);
   if (!outputText) throw new Error("GPT가 분석 결과를 반환하지 않았습니다.");

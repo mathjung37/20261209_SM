@@ -70,6 +70,14 @@ export async function processEventFiles(files: File[], onProgress?: ProgressHand
     throw new Error("Apps Script 버전은 한 행사당 전체 파일 크기를 20MB 이하로 올려 주세요.");
   }
 
+  const configuration = await appsScriptGet({ action: "config" });
+  if (!configuration.openAiKeyConfigured) {
+    throw new Error("Apps Script에 OPENAI_API_KEY가 등록되지 않았습니다. 프로젝트 설정의 스크립트 속성을 확인해 주세요.");
+  }
+  if (!configuration.openAiKeyValid) {
+    throw new Error("Apps Script의 OPENAI_API_KEY 값이 실제 OpenAI 키 형식이 아닙니다. 속성 이름이 아니라 sk-로 시작하는 새 키 값만 저장해 주세요.");
+  }
+
   const accepted = await appsScriptGet({ action: "start" });
   if (!accepted.ok || !accepted.requestId) throw new Error(accepted.error || "업로드 접수번호를 발급하지 못했습니다.");
   const requestId = String(accepted.requestId);

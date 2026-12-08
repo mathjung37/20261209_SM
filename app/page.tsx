@@ -21,7 +21,7 @@ export default function Home() {
 
       <footer className="page-footer">
         <p>공개 업로드 · 로그인 없이 사용</p>
-        <p>지원 형식: PDF, PNG, JPG, WEBP, HWPX, XLSX</p>
+        <p>지원 형식: PDF, PNG, JPG, WEBP, HWPX, DOCX, XLSX</p>
       </footer>
     </main>
   );

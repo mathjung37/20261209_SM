@@ -41,7 +41,7 @@ type ProgressHandler = (progress: ProcessProgress) => void;
 
 export async function listPrograms(): Promise<ProgramSummary[]> {
   const body = isAppsScript
-    ? await jsonp({ action: "list" })
+    ? await appsScriptGet({ action: "list" })
     : await fetchJson(`${apiBase}/api/programs`);
   if (!body.ok) throw new Error(body.error || "프로그램 목록을 불러오지 못했습니다.");
   return body.programs;
@@ -49,7 +49,7 @@ export async function listPrograms(): Promise<ProgramSummary[]> {
 
 export async function getProgram(sheetId: number): Promise<ProgramDetail> {
   const body = isAppsScript
-    ? await jsonp({ action: "detail", sheetId: String(sheetId) })
+    ? await appsScriptGet({ action: "detail", sheetId: String(sheetId) })
     : await fetchJson(`${apiBase}/api/programs/${sheetId}`);
   if (!body.ok) throw new Error(body.error || "프로그램 정보를 불러오지 못했습니다.");
   return body;
@@ -70,7 +70,7 @@ export async function processEventFiles(files: File[], onProgress?: ProgressHand
     throw new Error("Apps Script 버전은 한 행사당 전체 파일 크기를 20MB 이하로 올려 주세요.");
   }
 
-  const accepted = await jsonp({ action: "start" });
+  const accepted = await appsScriptGet({ action: "start" });
   if (!accepted.ok || !accepted.requestId) throw new Error(accepted.error || "업로드 접수번호를 발급하지 못했습니다.");
   const requestId = String(accepted.requestId);
   onProgress?.({
@@ -103,7 +103,7 @@ async function pollJob(requestId: string, onProgress?: ProgressHandler, getUploa
   let connectionFailures = 0;
   for (let attempt = 0; attempt < 210; attempt += 1) {
     await wait(2000);
-    const status = await jsonp({ action: "status", requestId }).catch(() => null);
+    const status = await appsScriptGet({ action: "status", requestId }).catch(() => null);
     if (!status) {
       connectionFailures += 1;
       if (connectionFailures >= 5) throw new Error("진행 상태를 5회 연속 확인하지 못했습니다. 인터넷 연결을 확인한 뒤 페이지를 다시 열어 주세요.");
@@ -139,11 +139,17 @@ async function fetchJson(url: string, init?: RequestInit) {
   return body;
 }
 
-async function jsonp(params: Record<string, string>): Promise<any> {
+async function appsScriptGet(params: Record<string, string>): Promise<any> {
   let lastError: Error | null = null;
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     try {
-      return await jsonpOnce(params);
+      const query = new URLSearchParams({ ...params, _: String(Date.now()) });
+      const response = await fetch(`${apiBase}?${query.toString()}`, {
+        cache: "no-store",
+        redirect: "follow",
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return await response.json();
     } catch (error) {
       lastError = error instanceof Error ? error : new Error("알 수 없는 연결 오류가 발생했습니다.");
       if (attempt < 3) await wait(attempt * 750);
@@ -151,28 +157,8 @@ async function jsonp(params: Record<string, string>): Promise<any> {
   }
   const networkHint = typeof navigator !== "undefined" && !navigator.onLine
     ? "인터넷 연결이 끊어진 상태입니다."
-    : "브라우저 또는 학교 네트워크에서 script.google.com 연결이 차단됐을 수 있습니다.";
-  throw new Error(`Apps Script 연결을 3회 시도했지만 응답을 받지 못했습니다. ${networkHint} (${lastError?.message || "연결 실패"})`);
-}
-
-function jsonpOnce(params: Record<string, string>): Promise<any> {
-  return new Promise((resolve, reject) => {
-    const callbackName = `__gas_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-    const script = document.createElement("script");
-    const timeout = window.setTimeout(() => finish(new Error("10초 동안 응답이 없습니다.")), 10000);
-    const finish = (error?: Error, value?: unknown) => {
-      window.clearTimeout(timeout);
-      script.remove();
-      delete (window as unknown as Record<string, unknown>)[callbackName];
-      if (error) reject(error);
-      else resolve(value);
-    };
-    (window as unknown as Record<string, unknown>)[callbackName] = (value: unknown) => finish(undefined, value);
-    const query = new URLSearchParams({ ...params, callback: callbackName, _: String(Date.now()) });
-    script.src = `${apiBase}?${query.toString()}`;
-    script.onerror = () => finish(new Error("Apps Script 스크립트 요청이 차단되거나 실패했습니다."));
-    document.head.appendChild(script);
-  });
+    : "브라우저 또는 학교 네트워크에서 Apps Script API 연결이 차단됐을 수 있습니다.";
+  throw new Error(`Apps Script API 연결을 3회 시도했지만 응답을 받지 못했습니다. ${networkHint} (${lastError?.message || "연결 실패"})`);
 }
 
 function readBase64(file: File): Promise<string> {

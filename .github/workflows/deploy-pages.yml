@@ -29,8 +29,6 @@ jobs:
           NEXT_PUBLIC_API_BASE_URL: https://script.google.com/macros/s/AKfycby3Oq2cIMP2yMwAQDvC9VhtbnBnMWFbZHwJAtujH5Z-64-e5bF_SLu00QbqMyL4vvmf/exec
           NEXT_PUBLIC_BASE_PATH: /${{ github.event.repository.name }}
       - uses: actions/configure-pages@v5
-        with:
-          enablement: true
       - uses: actions/upload-pages-artifact@v3
         with:
           path: out

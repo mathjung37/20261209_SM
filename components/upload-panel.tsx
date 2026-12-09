@@ -26,7 +26,6 @@ export function UploadPanel({ onCreated }: { onCreated?: (result: ProcessResult)
   const [status, setStatus] = useState<"idle" | "working" | "success" | "error">("idle");
   const [message, setMessage] = useState("");
   const [result, setResult] = useState<ProcessResult | null>(null);
-  const [requestId, setRequestId] = useState("");
   const recoveringRef = useRef(false);
 
   useEffect(() => {
@@ -34,7 +33,6 @@ export function UploadPanel({ onCreated }: { onCreated?: (result: ProcessResult)
     const savedRequestId = window.localStorage.getItem(ACTIVE_REQUEST_KEY);
     if (!savedRequestId) return;
     recoveringRef.current = true;
-    setRequestId(savedRequestId);
     setStatus("working");
     setMessage("이전에 접수한 작업의 진행 상황을 확인하고 있습니다.");
     resumeEventProcessing(savedRequestId, updateProgress)
@@ -57,7 +55,6 @@ export function UploadPanel({ onCreated }: { onCreated?: (result: ProcessResult)
 
   function updateProgress(progress: ProcessProgress) {
     if (progress.requestId) {
-      setRequestId(progress.requestId);
       window.localStorage.setItem(ACTIVE_REQUEST_KEY, progress.requestId);
     }
     setMessage(progress.message);
@@ -79,7 +76,6 @@ export function UploadPanel({ onCreated }: { onCreated?: (result: ProcessResult)
     setStatus("idle");
     setMessage("");
     setResult(null);
-    setRequestId("");
   }
 
   function onFileChange(event: ChangeEvent<HTMLInputElement>) {
@@ -207,7 +203,6 @@ export function UploadPanel({ onCreated }: { onCreated?: (result: ProcessResult)
           </div>
           <div>
             <strong>{message}</strong>
-            {requestId && <p>접수번호: {requestId}</p>}
             {result && (
               <p>
                 {result.tabName} · 명단 구역 {result.groupCount}개 · 학생 {result.studentCount}명

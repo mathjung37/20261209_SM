@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { UploadPanel, type ProcessResult } from "./upload-panel";
 import { getProgram, listPrograms, type ProgramDetail, type ProgramSummary } from "@/lib/client-api";
 
+const SPREADSHEET_URL = "https://docs.google.com/spreadsheets/d/1Z3VUa9GDxKViUj51VHy54s5HfAgjFT-zb7Z2nf-TqZk/edit";
+
 export function ProgramWorkspace() {
   const [programs, setPrograms] = useState<ProgramSummary[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -55,13 +57,18 @@ export function ProgramWorkspace() {
             <p>정리 결과</p>
             <h2 id="result-guide-title">Google Sheets에는 이렇게 기록됩니다</h2>
           </div>
-          <span>행사가 추가될 때마다 자동 누적</span>
+          <div className="result-guide-actions">
+            <span>행사가 추가될 때마다 자동 누적</span>
+            <a href={SPREADSHEET_URL} target="_blank" rel="noreferrer">
+              Google Sheets 바로가기
+            </a>
+          </div>
         </div>
         <div className="result-map">
           <article>
             <span>첫 번째 탭</span>
             <strong>학생별 참여현황</strong>
-            <p>전교생 명단을 기준으로 학생마다 참여한 행사와 활동 횟수를 누적합니다.</p>
+            <p>전교생 명단을 기준으로 학생마다 참여한 행사와 날짜·활동 내용을 누적합니다.</p>
           </article>
           <article>
             <span>행사별 탭 상단</span>

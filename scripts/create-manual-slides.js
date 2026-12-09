@@ -115,11 +115,11 @@ function addBullet(slide, x, y, title, body, accent = C.blue) {
 // 3. Processing
 {
   const s = pptx.addSlide('MANUAL');
-  addTitle(s, 'STEP 03', '접수번호를 받은 뒤 자동 분석이 진행됩니다', '창을 닫아도 접수번호를 이용해 다시 진행 상태를 확인할 수 있습니다.');
+  addTitle(s, 'STEP 03', '업로드가 끝나면 자동 분석이 진행됩니다', '진행 상태는 화면에 간단히 표시되고, 완료되면 Google Sheets에 바로 기록됩니다.');
   addStepPill(s, '2', '자동 분석', 0.68, 2.03);
 
   const flow = [
-    { x: 0.75, n: '01', t: '접수번호 발급', b: '업로드가 정상 접수되면\n고유 번호가 먼저 표시됩니다.', c: C.sky, tc: C.navy },
+    { x: 0.75, n: '01', t: '파일 업로드', b: '선택한 공문과 명단을\n서버로 안전하게 전송합니다.', c: C.sky, tc: C.navy },
     { x: 4.63, n: '02', t: '문서 내용 분석', b: 'AI가 공문과 명단에서\n행사정보·학생정보를 찾습니다.', c: 'E7ECF8', tc: '3C4E84' },
     { x: 8.51, n: '03', t: '시트 생성·기록', b: '행사별 탭을 만들고\n학생별 누적 현황을 갱신합니다.', c: C.greenPale, tc: C.green },
   ];
@@ -138,7 +138,7 @@ function addBullet(slide, x, y, title, body, accent = C.blue) {
   s.addText('진행 상태 예시', { x: 1.05, y: 5.55, w: 1.55, h: 0.25, fontFace: 'Malgun Gothic', fontSize: 12, bold: true, color: C.blue, margin: 0 });
   s.addText('문서에서 행사 정보와 학생 명단을 찾고 있습니다.', { x: 2.63, y: 5.48, w: 4.6, h: 0.32, fontFace: 'Malgun Gothic', fontSize: 15, bold: true, color: C.text, margin: 0 });
   s.addText('오래 걸리거나 실패하면 화면에 구체적인 원인이 표시됩니다.', { x: 7.08, y: 5.55, w: 4.28, h: 0.25, fontFace: 'Malgun Gothic', fontSize: 11.5, color: C.muted, margin: 0, align: 'right' });
-  s.addText('접수번호는 결과 확인 전까지 보관하세요.', { x: 0.78, y: 6.62, w: 4.0, h: 0.25, fontFace: 'Malgun Gothic', fontSize: 11.5, bold: true, color: C.red, margin: 0 });
+  s.addText('작업이 끝나면 생성된 행사 탭 링크가 표시됩니다.', { x: 0.78, y: 6.62, w: 4.5, h: 0.25, fontFace: 'Malgun Gothic', fontSize: 11.5, bold: true, color: C.red, margin: 0 });
 }
 
 // 4. Spreadsheet result
@@ -152,20 +152,20 @@ function addBullet(slide, x, y, title, body, accent = C.blue) {
   s.addShape(pptx.ShapeType.rect, { x: 0.68, y: 2.55, w: 6.1, h: 0.42, fill: { color: C.green }, line: { color: C.green } });
   s.addText('학생별 참여현황', { x: 0.93, y: 2.68, w: 2.1, h: 0.18, fontFace: 'Malgun Gothic', fontSize: 12.5, bold: true, color: C.white, margin: 0 });
   s.addShape(pptx.ShapeType.rect, { x: 0.95, y: 3.2, w: 5.55, h: 0.48, fill: { color: 'EAF3E9' }, line: { color: 'A9BEA7', width: 0.6 } });
-  const xCols = [0.95, 1.87, 2.8, 3.75, 4.68, 6.5];
-  ['학반번호', '이름', '참여 행사 수', '참여 활동 수', '20260619_빛나는오늘'].forEach((t, i) => {
-    const widths = [0.92, 0.93, 0.95, 0.93, 1.82];
-    s.addText(t, { x: xCols[i] + 0.03, y: 3.34, w: widths[i] - 0.06, h: 0.18, fontFace: 'Malgun Gothic', fontSize: i === 4 ? 8.5 : 9.2, bold: true, color: C.text, align: 'center', margin: 0 });
+  const xCols = [0.95, 2.0, 3.15];
+  ['학반번호', '이름', '20260619_빛나는오늘'].forEach((t, i) => {
+    const widths = [1.05, 1.15, 3.35];
+    s.addText(t, { x: xCols[i] + 0.03, y: 3.34, w: widths[i] - 0.06, h: 0.18, fontFace: 'Malgun Gothic', fontSize: i === 2 ? 8.8 : 9.2, bold: true, color: C.text, align: 'center', margin: 0 });
   });
   const rows = [
-    ['1103', '김하늘', '2', '3', '사진 프로젝트'],
-    ['1207', '박서준', '1', '1', '부스 운영'],
-    ['2315', '이다온', '3', '4', '전시 관람'],
+    ['1103', '김하늘', '사진 프로젝트'],
+    ['1207', '박서준', '부스 운영'],
+    ['2315', '이다온', '전시 관람'],
   ];
   rows.forEach((row, r) => {
     const yy = 3.68 + r * 0.48;
     s.addShape(pptx.ShapeType.rect, { x: 0.95, y: yy, w: 5.55, h: 0.48, fill: { color: r % 2 ? 'F7FAFB' : C.white }, line: { color: 'D7E1E8', width: 0.5 } });
-    const widths = [0.92, 0.93, 0.95, 0.93, 1.82];
+    const widths = [1.05, 1.15, 3.35];
     row.forEach((t, i) => s.addText(t, { x: xCols[i] + 0.03, y: yy + 0.15, w: widths[i] - 0.06, h: 0.18, fontFace: 'Malgun Gothic', fontSize: 9.2, color: C.text, align: 'center', margin: 0 }));
   });
   s.addShape(pptx.ShapeType.roundRect, { x: 0.93, y: 5.48, w: 4.65, h: 0.55, rectRadius: 0.04, fill: { color: C.greenPale }, line: { color: 'B8DCCF' } });

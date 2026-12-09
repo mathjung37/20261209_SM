@@ -25,12 +25,12 @@ test("student participation matches class number first and unique name second", 
     }],
   );
 
-  assert.deepEqual(Array.from(rows[0]), ["1101", "김하나", 0, 0, ""]);
-  assert.deepEqual(Array.from(rows[1]), ["1102", "김하나", 1, 1, "2026-12-09 / 오전"]);
-  assert.deepEqual(Array.from(rows[2]), ["1103", "박서준", 1, 1, "2026-12-09 / 오후"]);
+  assert.deepEqual(Array.from(rows[0]), ["1101", "김하나", ""]);
+  assert.deepEqual(Array.from(rows[1]), ["1102", "김하나", "2026-12-09 / 오전"]);
+  assert.deepEqual(Array.from(rows[2]), ["1103", "박서준", "2026-12-09 / 오후"]);
 });
 
-test("multiple activities in one event count as one event and two activities", () => {
+test("multiple activities in one event are listed in the event column", () => {
   const context = vm.createContext({});
   vm.runInContext(code, context);
   const rows = context.buildStudentParticipationRows_(
@@ -43,5 +43,5 @@ test("multiple activities in one event count as one event and two activities", (
       ],
     }],
   );
-  assert.deepEqual(Array.from(rows[0]), ["1101", "김하나", 1, 2, "첫 활동\n둘째 활동"]);
+  assert.deepEqual(Array.from(rows[0]), ["1101", "김하나", "첫 활동\n둘째 활동"]);
 });

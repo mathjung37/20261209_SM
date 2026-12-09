@@ -5,7 +5,7 @@ var MAX_FILE_BYTES = 12 * 1024 * 1024;
 var MAX_TOTAL_BYTES = 20 * 1024 * 1024;
 var ALLOWED_EXTENSIONS = ["pdf", "png", "jpg", "jpeg", "webp", "hwpx", "docx", "xlsx"];
 var STUDENT_SUMMARY_SHEET_NAME = "학생별 참여현황";
-var STUDENT_SUMMARY_VERSION = "2026-12-09-v3";
+var STUDENT_SUMMARY_VERSION = "2026-12-09-v4";
 
 function doGet(e) {
   try {
@@ -29,7 +29,7 @@ function doPost(e) {
     var raw = (e && e.parameter && e.parameter.payload) || (e && e.postData && e.postData.contents) || "";
     var payload = JSON.parse(raw);
     requestId = String(payload.requestId || "");
-    if (!requestId) throw new Error("요청 번호가 없습니다.");
+    if (!requestId) throw new Error("업로드 작업을 확인할 수 없습니다.");
     setJobStatus_(requestId, { ok: true, status: "working", message: "문서에서 행사 정보와 학생 명단을 찾고 있습니다.", startedAt: Date.now() });
     var files = validateFiles_(payload.files || []);
     var event = analyzeFiles_(files);
@@ -66,7 +66,7 @@ function startJob_() {
   setJobStatus_(requestId, {
     ok: true,
     status: "accepted",
-    message: "접수번호가 발급되었습니다. 파일 전송을 기다리고 있습니다."
+    message: "파일 전송을 기다리고 있습니다."
   });
   return { ok: true, requestId: requestId };
 }
@@ -111,9 +111,9 @@ function getConfigurationStatus_() {
 }
 
 function getJobStatus_(requestId) {
-  if (!requestId) return { ok: false, status: "error", error: "요청 번호가 없습니다." };
+  if (!requestId) return { ok: false, status: "error", error: "업로드 작업을 확인할 수 없습니다." };
   var value = PropertiesService.getScriptProperties().getProperty("job_" + requestId);
-  if (!value) return { ok: false, status: "error", error: "해당 접수번호를 찾지 못했습니다. 파일을 다시 올려 주세요." };
+  if (!value) return { ok: false, status: "error", error: "이전 업로드 작업을 찾지 못했습니다. 파일을 다시 올려 주세요." };
   var job = JSON.parse(value);
   var elapsed = Date.now() - Number(job.updatedAt || job.createdAt || Date.now());
   if (job.status === "accepted" && elapsed > 2 * 60 * 1000) {
@@ -362,7 +362,7 @@ function rebuildStudentParticipationSummary_(spreadsheet) {
   var rows = buildStudentParticipationRows_(roster, events);
   var sheet = spreadsheet.getSheetByName(STUDENT_SUMMARY_SHEET_NAME) || spreadsheet.insertSheet(STUDENT_SUMMARY_SHEET_NAME, 0);
   var lastRow = rows.length + 4;
-  var lastColumn = events.length + 4;
+  var lastColumn = events.length + 2;
 
   if (sheet.getFilter()) sheet.getFilter().remove();
   sheet.getBandings().forEach(function(banding) { banding.remove(); });
@@ -373,8 +373,8 @@ function rebuildStudentParticipationSummary_(spreadsheet) {
 
   sheet.getRange(1, 1).setValue("학생별 행사 참여 현황");
   sheet.getRange(2, 1).setValue("전교생 재학생 명단 기준 " + roster.length + "명 · 학반번호 우선 대조 · 이름만 있는 경우 동명이인이 아닐 때 대조");
-  sheet.getRange(3, 1).setValue("사용 안내: A:B는 기준 학생 명단, C:D는 누적 참여 횟수, E열부터는 행사별 날짜·활동입니다. 행사 자료가 등록될 때 자동 갱신됩니다.");
-  var headers = ["학반번호", "이름", "참여 행사 수", "참여 활동 수"].concat(events.map(function(event) { return event.tabName; }));
+  sheet.getRange(3, 1).setValue("사용 안내: A:B는 기준 학생 명단, C열부터는 행사별 날짜·활동입니다. 행사 자료가 등록될 때 자동 갱신됩니다.");
+  var headers = ["학반번호", "이름"].concat(events.map(function(event) { return event.tabName; }));
   sheet.getRange(4, 1, 1, lastColumn).setValues([headers]);
   if (rows.length) sheet.getRange(5, 1, rows.length, lastColumn).setValues(rows);
 
@@ -410,13 +410,13 @@ function formatStudentParticipationSummary_(sheet, studentCount, lastColumn) {
   sheet.getRange(2, 1, 2, lastColumn).setFontColor("#5B6B78").setFontSize(9);
   sheet.getRange(4, 1, 1, lastColumn).setBackground("#1A3B59").setFontColor("#FFFFFF").setFontWeight("bold").setHorizontalAlignment("center").setWrap(true).setBorder(false, false, true, false, false, false, borderColor, SpreadsheetApp.BorderStyle.SOLID);
   if (studentCount) {
-    sheet.getRange(5, 1, studentCount, 4).setHorizontalAlignment("center").setBorder(false, false, true, false, false, false, borderColor, SpreadsheetApp.BorderStyle.SOLID);
-    if (lastColumn > 4) {
-      var eventRange = sheet.getRange(5, 5, studentCount, lastColumn - 4).setHorizontalAlignment("left").setWrap(true).setBorder(false, false, true, false, false, false, borderColor, SpreadsheetApp.BorderStyle.SOLID);
+    sheet.getRange(5, 1, studentCount, 2).setHorizontalAlignment("center").setBorder(false, false, true, false, false, false, borderColor, SpreadsheetApp.BorderStyle.SOLID);
+    if (lastColumn > 2) {
+      var eventRange = sheet.getRange(5, 3, studentCount, lastColumn - 2).setHorizontalAlignment("left").setWrap(true).setBorder(false, false, true, false, false, false, borderColor, SpreadsheetApp.BorderStyle.SOLID);
       var rules = sheet.getConditionalFormatRules().filter(function(rule) {
         return rule.getRanges().every(function(range) { return range.getSheet().getSheetId() !== sheet.getSheetId(); });
       });
-      rules.push(SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied("=E5<>\"\"").setBackground("#EAF3F8").setRanges([eventRange]).build());
+      rules.push(SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied("=C5<>\"\"").setBackground("#EAF3F8").setRanges([eventRange]).build());
       sheet.setConditionalFormatRules(rules);
     } else {
       sheet.setConditionalFormatRules([]);
@@ -426,9 +426,7 @@ function formatStudentParticipationSummary_(sheet, studentCount, lastColumn) {
   }
   sheet.setColumnWidth(1, 90);
   sheet.setColumnWidth(2, 100);
-  sheet.setColumnWidth(3, 90);
-  sheet.setColumnWidth(4, 90);
-  for (var column = 5; column <= lastColumn; column += 1) sheet.setColumnWidth(column, 190);
+  for (var column = 3; column <= lastColumn; column += 1) sheet.setColumnWidth(column, 190);
   sheet.setRowHeight(1, 32);
   sheet.setRowHeight(2, 24);
   sheet.setRowHeight(3, 22);
@@ -481,9 +479,7 @@ function buildStudentParticipationRows_(roster, events) {
 
   return roster.map(function(student, index) {
     var eventCells = history[index].map(function(headings) { return headings.join("\n"); });
-    var eventCount = history[index].filter(function(headings) { return headings.length > 0; }).length;
-    var activityCount = history[index].reduce(function(sum, headings) { return sum + headings.length; }, 0);
-    return [String(student[0]), String(student[1]), eventCount, activityCount].concat(eventCells);
+    return [String(student[0]), String(student[1])].concat(eventCells);
   });
 }
 

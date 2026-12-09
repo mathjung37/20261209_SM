@@ -79,12 +79,12 @@ export async function processEventFiles(files: File[], onProgress?: ProgressHand
   }
 
   const accepted = await appsScriptGet({ action: "start" });
-  if (!accepted.ok || !accepted.requestId) throw new Error(accepted.error || "업로드 접수번호를 발급하지 못했습니다.");
+  if (!accepted.ok || !accepted.requestId) throw new Error(accepted.error || "업로드 작업을 시작하지 못했습니다.");
   const requestId = String(accepted.requestId);
   onProgress?.({
     requestId,
     stage: "accepted",
-    message: "접수가 완료되었습니다. 파일 전송을 준비하고 있습니다.",
+    message: "파일 전송을 준비하고 있습니다.",
   });
   const encodedFiles = await Promise.all(files.map(async (file) => ({
     name: file.name,
@@ -93,7 +93,7 @@ export async function processEventFiles(files: File[], onProgress?: ProgressHand
     data: await readBase64(file),
   })));
   const body = new URLSearchParams({ payload: JSON.stringify({ requestId, files: encodedFiles }) });
-  onProgress?.({ requestId, stage: "uploading", message: "접수된 파일을 서버로 전송하고 있습니다." });
+  onProgress?.({ requestId, stage: "uploading", message: "파일을 서버로 전송하고 있습니다." });
   let uploadError: Error | null = null;
   void fetch(apiBase, { method: "POST", mode: "no-cors", body }).catch((error) => {
     uploadError = error instanceof Error ? error : new Error("파일 전송 연결이 끊어졌습니다.");
@@ -120,7 +120,7 @@ async function pollJob(requestId: string, onProgress?: ProgressHandler, getUploa
     connectionFailures = 0;
     if (status.status === "accepted") {
       if (getUploadError?.()) throw new Error(`파일 전송에 실패했습니다: ${getUploadError()?.message}`);
-      onProgress?.({ requestId, stage: "uploading", message: status.message || "접수 완료 후 파일 전송을 기다리고 있습니다." });
+      onProgress?.({ requestId, stage: "uploading", message: "파일 전송을 기다리고 있습니다." });
       continue;
     }
     if (status.status === "working") {

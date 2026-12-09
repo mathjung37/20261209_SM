@@ -44,7 +44,7 @@ export default function Home() {
             <span className="step-number">3</span>
             <div>
               <strong>결과 확인</strong>
-              <p>접수번호로 진행 상황을 확인하고, 완료되면 행사 탭과 학생별 현황을 엽니다.</p>
+              <p>화면에서 진행 상황을 확인하고, 완료되면 행사 탭과 학생별 현황을 엽니다.</p>
             </div>
           </li>
         </ol>

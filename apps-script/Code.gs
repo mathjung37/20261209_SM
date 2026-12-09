@@ -4,6 +4,8 @@ var MAX_FILES = 10;
 var MAX_FILE_BYTES = 12 * 1024 * 1024;
 var MAX_TOTAL_BYTES = 20 * 1024 * 1024;
 var ALLOWED_EXTENSIONS = ["pdf", "png", "jpg", "jpeg", "webp", "hwpx", "docx", "xlsx"];
+var STUDENT_SUMMARY_SHEET_NAME = "학생별 참여현황";
+var STUDENT_SUMMARY_VERSION = "2026-12-09-v2";
 
 function doGet(e) {
   try {
@@ -283,6 +285,9 @@ function createEventSheet_(event) {
 
     formatSheet_(sheet, placements, lastRow);
     SpreadsheetApp.flush();
+    rebuildStudentParticipationSummary_(spreadsheet);
+    PropertiesService.getScriptProperties().setProperty("STUDENT_SUMMARY_VERSION", STUDENT_SUMMARY_VERSION);
+    SpreadsheetApp.flush();
     return {
       ok: true,
       tabName: title,
@@ -321,24 +326,156 @@ function formatSheet_(sheet, placements, lastRow) {
 }
 
 function listPrograms_() {
-  return SpreadsheetApp.openById(SPREADSHEET_ID).getSheets().filter(function(sheet) {
-    return sheet.getName() !== "시트1";
+  var spreadsheet = SpreadsheetApp.openById(SPREADSHEET_ID);
+  ensureStudentParticipationSummary_(spreadsheet);
+  return spreadsheet.getSheets().filter(function(sheet) {
+    return isEventSheet_(sheet);
   }).reverse().map(function(sheet) {
     return { sheetId: sheet.getSheetId(), tabName: sheet.getName() };
   });
 }
 
-function getProgramDetail_(sheetId) {
-  if (!isFinite(sheetId)) throw new Error("잘못된 프로그램 번호입니다.");
-  var spreadsheet = SpreadsheetApp.openById(SPREADSHEET_ID);
-  var sheet = spreadsheet.getSheets().filter(function(item) { return item.getSheetId() === sheetId; })[0];
-  if (!sheet) throw new Error("프로그램 탭을 찾을 수 없습니다.");
-  var rowCount = Math.max(8, Math.min(500, sheet.getLastRow()));
+function ensureStudentParticipationSummary_(spreadsheet) {
+  var properties = PropertiesService.getScriptProperties();
+  if (spreadsheet.getSheetByName(STUDENT_SUMMARY_SHEET_NAME) && properties.getProperty("STUDENT_SUMMARY_VERSION") === STUDENT_SUMMARY_VERSION) return;
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    if (!spreadsheet.getSheetByName(STUDENT_SUMMARY_SHEET_NAME) || properties.getProperty("STUDENT_SUMMARY_VERSION") !== STUDENT_SUMMARY_VERSION) {
+      rebuildStudentParticipationSummary_(spreadsheet);
+      properties.setProperty("STUDENT_SUMMARY_VERSION", STUDENT_SUMMARY_VERSION);
+      SpreadsheetApp.flush();
+    }
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function rebuildStudentParticipationSummary_(spreadsheet) {
+  var roster = readMasterRosterFromSummary_(spreadsheet);
+  var eventSheets = spreadsheet.getSheets().filter(isEventSheet_);
+  var events = eventSheets.map(function(sheet) {
+    return { tabName: sheet.getName(), groups: readEventGroupsFromSheet_(sheet) };
+  });
+  var rows = buildStudentParticipationRows_(roster, events);
+  var sheet = spreadsheet.getSheetByName(STUDENT_SUMMARY_SHEET_NAME) || spreadsheet.insertSheet(STUDENT_SUMMARY_SHEET_NAME, 0);
+  var lastRow = rows.length + 4;
+  var lastColumn = events.length + 4;
+
+  if (sheet.getFilter()) sheet.getFilter().remove();
+  sheet.getBandings().forEach(function(banding) { banding.remove(); });
+  sheet.getRange(1, 1, sheet.getMaxRows(), sheet.getMaxColumns()).breakApart();
+  sheet.clear();
+  if (sheet.getMaxRows() < lastRow) sheet.insertRowsAfter(sheet.getMaxRows(), lastRow - sheet.getMaxRows());
+  if (sheet.getMaxColumns() < lastColumn) sheet.insertColumnsAfter(sheet.getMaxColumns(), lastColumn - sheet.getMaxColumns());
+
+  sheet.getRange(1, 1).setValue("학생별 행사 참여 현황");
+  sheet.getRange(2, 1).setValue("전교생 재학생 명단 기준 " + roster.length + "명 · 학반번호 우선 대조 · 이름만 있는 경우 동명이인이 아닐 때 대조");
+  sheet.getRange(3, 1).setValue("행사 자료가 등록될 때 자동으로 다시 집계됩니다.");
+  var headers = ["학반번호", "이름", "참여 행사 수", "참여 활동 수"].concat(events.map(function(event) { return event.tabName; }));
+  sheet.getRange(4, 1, 1, lastColumn).setValues([headers]);
+  if (rows.length) sheet.getRange(5, 1, rows.length, lastColumn).setValues(rows);
+
+  formatStudentParticipationSummary_(sheet, rows.length, lastColumn);
+  spreadsheet.setActiveSheet(sheet);
+  spreadsheet.moveActiveSheet(1);
+}
+
+function readMasterRosterFromSummary_(spreadsheet) {
+  var sheet = spreadsheet.getSheetByName(STUDENT_SUMMARY_SHEET_NAME);
+  if (!sheet || sheet.getLastRow() < 5) {
+    throw new Error("학생별 참여현황 탭에 기준 학생 명단이 없습니다. 관리자에게 전교생 명단 등록을 요청해 주세요.");
+  }
+  var values = sheet.getRange(5, 1, sheet.getLastRow() - 4, 2).getDisplayValues();
+  var roster = values.map(function(row) {
+    return [normalizeClassNumber_(row[0]), String(row[1] || "").trim()];
+  }).filter(function(student) {
+    return /^\d{4}$/.test(student[0]) && student[1];
+  });
+  if (!roster.length) throw new Error("학생별 참여현황 탭에서 유효한 학반번호와 이름을 찾지 못했습니다.");
+  return roster;
+}
+
+function formatStudentParticipationSummary_(sheet, studentCount, lastColumn) {
+  var totalRows = studentCount + 4;
+  var borderColor = "#D7E0E7";
+  sheet.setHiddenGridlines(true);
+  sheet.setFrozenRows(4);
+  sheet.setFrozenColumns(2);
+  sheet.setTabColor("#1A3B59");
+  sheet.getRange(1, 1, totalRows, lastColumn).setFontFamily("Noto Sans KR").setFontSize(10).setVerticalAlignment("middle");
+  sheet.getRange(1, 1, 1, lastColumn).setFontSize(14).setFontWeight("bold").setFontColor("#1A3B59");
+  sheet.getRange(2, 1, 2, lastColumn).setFontColor("#5B6B78").setFontSize(9);
+  sheet.getRange(4, 1, 1, lastColumn).setBackground("#1A3B59").setFontColor("#FFFFFF").setFontWeight("bold").setHorizontalAlignment("center").setWrap(true).setBorder(false, false, true, false, false, false, borderColor, SpreadsheetApp.BorderStyle.SOLID);
+  if (studentCount) {
+    sheet.getRange(5, 1, studentCount, 4).setHorizontalAlignment("center").setBorder(false, false, true, false, false, false, borderColor, SpreadsheetApp.BorderStyle.SOLID);
+    if (lastColumn > 4) {
+      var eventRange = sheet.getRange(5, 5, studentCount, lastColumn - 4).setHorizontalAlignment("left").setWrap(true).setBorder(false, false, true, false, false, false, borderColor, SpreadsheetApp.BorderStyle.SOLID);
+      var rules = sheet.getConditionalFormatRules().filter(function(rule) {
+        return rule.getRanges().every(function(range) { return range.getSheet().getSheetId() !== sheet.getSheetId(); });
+      });
+      rules.push(SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied("=E5<>\"\"").setBackground("#EAF3F8").setRanges([eventRange]).build());
+      sheet.setConditionalFormatRules(rules);
+    } else {
+      sheet.setConditionalFormatRules([]);
+    }
+    sheet.setRowHeights(5, studentCount, 38);
+    sheet.getRange(4, 1, studentCount + 1, lastColumn).createFilter();
+  }
+  sheet.setColumnWidth(1, 90);
+  sheet.setColumnWidth(2, 100);
+  sheet.setColumnWidth(3, 90);
+  sheet.setColumnWidth(4, 90);
+  for (var column = 5; column <= lastColumn; column += 1) sheet.setColumnWidth(column, 190);
+  sheet.setRowHeight(1, 32);
+  sheet.setRowHeight(2, 24);
+  sheet.setRowHeight(3, 22);
+  sheet.setRowHeight(4, 42);
+}
+
+function buildStudentParticipationRows_(roster, events) {
+  var byNumber = {};
+  var byName = {};
+  roster.forEach(function(student, index) {
+    byNumber[normalizeClassNumber_(student[0])] = index;
+    var nameKey = normalizeStudentName_(student[1]);
+    if (!byName[nameKey]) byName[nameKey] = [];
+    byName[nameKey].push(index);
+  });
+  var history = roster.map(function() {
+    return events.map(function() { return []; });
+  });
+
+  events.forEach(function(event, eventIndex) {
+    event.groups.forEach(function(group) {
+      group.students.forEach(function(student) {
+        var classNumber = normalizeClassNumber_(student.classNumber);
+        var studentIndex = Object.prototype.hasOwnProperty.call(byNumber, classNumber) ? byNumber[classNumber] : null;
+        if (studentIndex === null) {
+          var candidates = byName[normalizeStudentName_(student.name)] || [];
+          if (candidates.length === 1) studentIndex = candidates[0];
+        }
+        if (studentIndex === null) return;
+        if (history[studentIndex][eventIndex].indexOf(group.heading) < 0) history[studentIndex][eventIndex].push(group.heading);
+      });
+    });
+  });
+
+  return roster.map(function(student, index) {
+    var eventCells = history[index].map(function(headings) { return headings.join("\n"); });
+    var eventCount = history[index].filter(function(headings) { return headings.length > 0; }).length;
+    var activityCount = history[index].reduce(function(sum, headings) { return sum + headings.length; }, 0);
+    return [String(student[0]), String(student[1]), eventCount, activityCount].concat(eventCells);
+  });
+}
+
+function readEventGroupsFromSheet_(sheet) {
+  var rowCount = Math.max(8, Math.min(1000, sheet.getLastRow()));
   var rows = sheet.getRange(1, 1, rowCount, 11).getDisplayValues();
   function value(row, column) { return String((rows[row - 1] && rows[row - 1][column]) || ""); }
   var groups = [];
   for (var row = 9; row <= rows.length; row += 1) {
-    [0,3,6,9].forEach(function(column) {
+    [0, 3, 6, 9].forEach(function(column) {
       var heading = value(row, column).trim();
       if (!heading || value(row + 1, column).trim() !== "학반번호" || value(row + 1, column + 1).trim() !== "이름") return;
       var students = [];
@@ -351,6 +488,32 @@ function getProgramDetail_(sheetId) {
       groups.push({ heading: heading, students: students });
     });
   }
+  return groups;
+}
+
+function isEventSheet_(sheet) {
+  if (!sheet || sheet.getName() === STUDENT_SUMMARY_SHEET_NAME || sheet.getName() === "시트1") return false;
+  return sheet.getRange("A1").getDisplayValue().trim() === "행사명" && sheet.getRange("A2").getDisplayValue().trim() === "행사 시작 일시";
+}
+
+function normalizeClassNumber_(value) {
+  var digits = String(value || "").replace(/\D/g, "");
+  return digits.length > 0 && digits.length < 4 ? ("0000" + digits).slice(-4) : digits;
+}
+
+function normalizeStudentName_(value) {
+  return String(value || "").replace(/\s+/g, "").toLowerCase();
+}
+
+function getProgramDetail_(sheetId) {
+  if (!isFinite(sheetId)) throw new Error("잘못된 프로그램 번호입니다.");
+  var spreadsheet = SpreadsheetApp.openById(SPREADSHEET_ID);
+  var sheet = spreadsheet.getSheets().filter(function(item) { return item.getSheetId() === sheetId; })[0];
+  if (!sheet || !isEventSheet_(sheet)) throw new Error("프로그램 탭을 찾을 수 없습니다.");
+  var rowCount = Math.max(8, Math.min(500, sheet.getLastRow()));
+  var rows = sheet.getRange(1, 1, rowCount, 11).getDisplayValues();
+  function value(row, column) { return String((rows[row - 1] && rows[row - 1][column]) || ""); }
+  var groups = readEventGroupsFromSheet_(sheet);
   return {
     sheetId: sheetId, tabName: sheet.getName(), eventName: value(1,1), eventStart: value(2,1), eventEnd: value(2,6),
     location: value(3,1), department: value(3,5), contacts: value(3,9), purpose: value(4,2),

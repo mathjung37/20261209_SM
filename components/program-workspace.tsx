@@ -49,6 +49,34 @@ export function ProgramWorkspace() {
     <>
       <UploadPanel onCreated={onCreated} />
 
+      <section className="result-guide" aria-labelledby="result-guide-title">
+        <div className="result-guide-heading">
+          <div>
+            <p>정리 결과</p>
+            <h2 id="result-guide-title">Google Sheets에는 이렇게 기록됩니다</h2>
+          </div>
+          <span>행사가 추가될 때마다 자동 누적</span>
+        </div>
+        <div className="result-map">
+          <article>
+            <span>첫 번째 탭</span>
+            <strong>학생별 참여현황</strong>
+            <p>전교생 명단을 기준으로 학생마다 참여한 행사와 활동 횟수를 누적합니다.</p>
+          </article>
+          <article>
+            <span>행사별 탭 상단</span>
+            <strong>행사 기본정보</strong>
+            <p>행사명, 일시, 장소, 담당 부서, 담당자와 공문 번호를 표로 정리합니다.</p>
+          </article>
+          <article>
+            <span>행사별 탭 하단</span>
+            <strong>날짜·활동별 명단</strong>
+            <p>날짜와 활동이 다르면 구역을 나누고 학반번호와 이름을 두 열로 기록합니다.</p>
+          </article>
+        </div>
+        <p className="result-guide-note">담당자는 생성된 시트에서 내용을 직접 수정할 수 있습니다.</p>
+      </section>
+
       <section className="archive" aria-labelledby="archive-title">
         <aside className="program-list-panel">
           <div className="archive-heading">

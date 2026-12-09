@@ -5,7 +5,7 @@ var MAX_FILE_BYTES = 12 * 1024 * 1024;
 var MAX_TOTAL_BYTES = 20 * 1024 * 1024;
 var ALLOWED_EXTENSIONS = ["pdf", "png", "jpg", "jpeg", "webp", "hwpx", "docx", "xlsx"];
 var STUDENT_SUMMARY_SHEET_NAME = "학생별 참여현황";
-var STUDENT_SUMMARY_VERSION = "2026-12-09-v2";
+var STUDENT_SUMMARY_VERSION = "2026-12-09-v3";
 
 function doGet(e) {
   try {
@@ -284,6 +284,7 @@ function createEventSheet_(event) {
     });
 
     formatSheet_(sheet, placements, lastRow);
+    writeEventSheetGuide_(sheet);
     SpreadsheetApp.flush();
     rebuildStudentParticipationSummary_(spreadsheet);
     PropertiesService.getScriptProperties().setProperty("STUDENT_SUMMARY_VERSION", STUDENT_SUMMARY_VERSION);
@@ -342,6 +343,7 @@ function ensureStudentParticipationSummary_(spreadsheet) {
   lock.waitLock(30000);
   try {
     if (!spreadsheet.getSheetByName(STUDENT_SUMMARY_SHEET_NAME) || properties.getProperty("STUDENT_SUMMARY_VERSION") !== STUDENT_SUMMARY_VERSION) {
+      spreadsheet.getSheets().filter(isEventSheet_).forEach(writeEventSheetGuide_);
       rebuildStudentParticipationSummary_(spreadsheet);
       properties.setProperty("STUDENT_SUMMARY_VERSION", STUDENT_SUMMARY_VERSION);
       SpreadsheetApp.flush();
@@ -371,7 +373,7 @@ function rebuildStudentParticipationSummary_(spreadsheet) {
 
   sheet.getRange(1, 1).setValue("학생별 행사 참여 현황");
   sheet.getRange(2, 1).setValue("전교생 재학생 명단 기준 " + roster.length + "명 · 학반번호 우선 대조 · 이름만 있는 경우 동명이인이 아닐 때 대조");
-  sheet.getRange(3, 1).setValue("행사 자료가 등록될 때 자동으로 다시 집계됩니다.");
+  sheet.getRange(3, 1).setValue("사용 안내: A:B는 기준 학생 명단, C:D는 누적 참여 횟수, E열부터는 행사별 날짜·활동입니다. 행사 자료가 등록될 때 자동 갱신됩니다.");
   var headers = ["학반번호", "이름", "참여 행사 수", "참여 활동 수"].concat(events.map(function(event) { return event.tabName; }));
   sheet.getRange(4, 1, 1, lastColumn).setValues([headers]);
   if (rows.length) sheet.getRange(5, 1, rows.length, lastColumn).setValues(rows);
@@ -431,6 +433,22 @@ function formatStudentParticipationSummary_(sheet, studentCount, lastColumn) {
   sheet.setRowHeight(2, 24);
   sheet.setRowHeight(3, 22);
   sheet.setRowHeight(4, 42);
+}
+
+function writeEventSheetGuide_(sheet) {
+  var range = sheet.getRange("A7:K7");
+  range.breakApart().merge();
+  range.setValue("정리 안내: 1~6행은 행사 기본정보, 9행부터는 날짜·활동별 참여학생 명단입니다. 학생별 누적 현황은 첫 번째 탭에서 확인하세요.")
+    .setBackground("#EAF3F8")
+    .setFontColor("#1A3B59")
+    .setFontFamily("Noto Sans KR")
+    .setFontSize(9)
+    .setFontWeight("bold")
+    .setHorizontalAlignment("left")
+    .setVerticalAlignment("middle")
+    .setWrap(true)
+    .setBorder(true, true, true, true, false, false, "#B8C7D1", SpreadsheetApp.BorderStyle.SOLID);
+  sheet.setRowHeight(7, 34);
 }
 
 function buildStudentParticipationRows_(roster, events) {
